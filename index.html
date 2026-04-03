@@ -519,330 +519,336 @@
       </div>
 
       <button class="secondary" id="btn-leave" style="margin-top: 1rem;">Leave Room</button>
-    </div>
-
-  </div>
-
-  <script>
-    // --- 1. CONFIGURATION ---
-    const SUPABASE_URL = 'https://scghihiiwwpmphlbnjrn.supabase.co';
-    const SUPABASE_ANON_KEY = 'sb_publishable_-_E9wUc5db1RJElQ4vRFQg_mYPdnsoH';
-    
-    // Initialize Supabase Client
-    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-
-    // Context for current room
-    let currentPrayerId = null;
-    let currentChannel = null;
-    let currentPassphraseRaw = ""; // Kept temporarily so users can see/copy it in the UI
-
-    // --- 2. UTILITY FUNCTIONS ---
-    
-    // Hash Passphrase using Web Crypto API (SHA-256)
-    async function hashPassphrase(passphrase) {
-      const data = new TextEncoder().encode(passphrase.trim().toLowerCase());
-      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-      const hashArray = Array.from(new Uint8Array(hashBuffer));
-      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-    }
-
-    // View Routing
-    function showView(viewId) {
-      document.querySelectorAll('.card').forEach(el => el.classList.remove('active'));
-      document.getElementById(viewId).classList.add('active');
-    }
-
-    // Messages
-    function showMsg(elementId, text, isError = false) {
-      const el = document.getElementById(elementId);
-      el.textContent = text;
-      el.className = 'msg ' + (isError ? 'error' : 'success');
-      if(text) {
-        setTimeout(() => { el.textContent = ''; }, 4000); // clear after 4s
-      }
-    }
-
-    // Load State
-    function setLoading(btnId, isLoading) {
-      const btn = document.getElementById(btnId);
-      const txt = btn.querySelector('.btn-text');
-      const spin = btn.querySelector('.spinner');
-      if(isLoading) {
-        btn.disabled = true;
-        if(txt) txt.style.display = 'none';
-        if(spin) spin.style.display = 'inline-block';
-      } else {
-        btn.disabled = false;
-        if(txt) txt.style.display = 'inline-block';
-        if(spin) spin.style.display = 'none';
-      }
-    }
-
-    // Random Passphrase Generator
-    function generatePassphrase() {
-      const adjs = ['holy','gentle','quiet','bright','sacred','peaceful','humble','radiant','divine'];
-      const nouns = ['dove','heart','spirit','light','path','grace','truth','word','flame'];
-      const adj = adjs[Math.floor(Math.random() * adjs.length)];
-      const noun = nouns[Math.floor(Math.random() * nouns.length)];
-      const num = Math.floor(Math.random() * 900) + 100;
-      return `${adj}-${noun}-${num}`;
-    }
-
-    // Visual animation for count change
-    function animateCount(newVal) {
-      const el = document.getElementById('room-count');
-      el.textContent = newVal.toLocaleString(); // add commas
-      el.classList.add('bump');
-      setTimeout(() => el.classList.remove('bump'), 200);
-    }
-
-    // Background Particle Generator
-    function initParticles() {
-      const container = document.getElementById('particles');
-      for(let i=0; i<30; i++) {
-        const p = document.createElement('div');
-        p.className = 'particle';
-        p.style.left = Math.random() * 100 + 'vw';
-        p.style.width = Math.random() * 4 + 2 + 'px';
-        p.style.height = p.style.width;
-        p.style.animationDuration = (Math.random() * 10 + 10) + 's';
-        p.style.animationDelay = (Math.random() * 10) + 's';
-        container.appendChild(p);
-      }
-    }
-    initParticles();
-
-
-    // --- 3. EVENT HANDLERS ---
-
-    // Toggle Landing Password Visibility
-    document.getElementById('btn-toggle-vis').addEventListener('click', (e) => {
-      const input = document.getElementById('land-passphrase');
-      if (input.type === 'password') {
-        input.type = 'text';
-        e.target.textContent = '🙈';
-      } else {
-        input.type = 'password';
-        e.target.textContent = '👁️';
-      }
-    });
-
-    // Navigation Defaults
-    document.getElementById('btn-goto-create').addEventListener('click', () => {
-      showView('view-create');
-      document.getElementById('create-passphrase').value = generatePassphrase();
-    });
-
-    document.getElementById('btn-cancel-create').addEventListener('click', () => showView('view-landing'));
-
-    // Generate Button
-    document.getElementById('btn-generate').addEventListener('click', () => {
-      document.getElementById('create-passphrase').value = generatePassphrase();
-    });
-
-    // Share Copy
-    document.getElementById('display-passphrase').addEventListener('click', async (e) => {
-      try {
-        await navigator.clipboard.writeText(e.target.textContent);
-        const orig = e.target.textContent;
-        e.target.textContent = "Copied!";
-        setTimeout(() => e.target.textContent = orig, 1500);
-      } catch (err) {}
-    });
-
-    // Leave Room
-    document.getElementById('btn-leave').addEventListener('click', async () => {
-      if(currentChannel) {
-        await supabase.removeChannel(currentChannel);
-        currentChannel = null;
-      }
-      currentPrayerId = null;
-      currentPassphraseRaw = "";
-      document.getElementById('land-passphrase').value = '';
-      showView('view-landing');
-    });
-
-    // --- 4. CORE LOGIC ---
-
-    // Set up real-time listener for current room
-    function subscribeToUpdates(id) {
-      if(currentChannel) supabase.removeChannel(currentChannel);
+    </div>  <script>
+    // Wait for the window to load ensuring external CDN scripts are fully downloaded
+    window.addEventListener('load', () => {
+      // --- 1. CONFIGURATION ---
+      const SUPABASE_URL = 'https://scghihiiwwpmphlbnjrn.supabase.co';
+      const SUPABASE_ANON_KEY = 'sb_publishable_-_E9wUc5db1RJElQ4vRFQg_mYPdnsoH';
       
-      currentChannel = supabase.channel(`prayer_room_${id}`)
-        .on('postgres_changes', { 
-            event: 'UPDATE', 
-            schema: 'public', 
-            table: 'prayers', 
-            filter: `id=eq.${id}` 
-          }, 
-          (payload) => {
-            animateCount(payload.new.total_count);
+      // Check if Supabase loaded properly
+      if (!window.supabase) {
+        console.error("Supabase script failed to load. Check your internet connection.");
+        alert("System Error: Supabase failed to initialize. Please refresh the page.");
+        return;
+      }
+      
+      // Initialize Supabase Client
+      const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+      // Context for current room
+      let currentPrayerId = null;
+      let currentChannel = null;
+      let currentPassphraseRaw = "";
+
+      // --- 2. UTILITY FUNCTIONS ---
+      
+      // Hash Passphrase using Web Crypto API (SHA-256)
+      async function hashPassphrase(passphrase) {
+        if (!crypto.subtle) {
+          throw new Error("Cryptography API not available. This site requires a secure context (HTTPS) to run securely.");
+        }
+        const data = new TextEncoder().encode(passphrase.trim().toLowerCase());
+        const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+        const hashArray = Array.from(new Uint8Array(hashBuffer));
+        return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      // View Routing
+      function showView(viewId) {
+        document.querySelectorAll('.card').forEach(el => el.classList.remove('active'));
+        document.getElementById(viewId).classList.add('active');
+      }
+
+      // Messages
+      function showMsg(elementId, text, isError = false) {
+        const el = document.getElementById(elementId);
+        el.textContent = text;
+        el.className = 'msg ' + (isError ? 'error' : 'success');
+        if(text) {
+          setTimeout(() => { el.textContent = ''; }, 4000); // clear after 4s
+        }
+      }
+
+      // Load State
+      function setLoading(btnId, isLoading) {
+        const btn = document.getElementById(btnId);
+        const txt = btn.querySelector('.btn-text');
+        const spin = btn.querySelector('.spinner');
+        if(isLoading) {
+          btn.disabled = true;
+          if(txt) txt.style.display = 'none';
+          if(spin) spin.style.display = 'inline-block';
+        } else {
+          btn.disabled = false;
+          if(txt) txt.style.display = 'inline-block';
+          if(spin) spin.style.display = 'none';
+        }
+      }
+
+      // Random Passphrase Generator
+      function generatePassphrase() {
+        const adjs = ['holy','gentle','quiet','bright','sacred','peaceful','humble','radiant','divine'];
+        const nouns = ['dove','heart','spirit','light','path','grace','truth','word','flame'];
+        const adj = adjs[Math.floor(Math.random() * adjs.length)];
+        const noun = nouns[Math.floor(Math.random() * nouns.length)];
+        const num = Math.floor(Math.random() * 900) + 100;
+        return `${adj}-${noun}-${num}`;
+      }
+
+      // Visual animation for count change
+      function animateCount(newVal) {
+        const el = document.getElementById('room-count');
+        el.textContent = newVal.toLocaleString(); // add commas
+        el.classList.add('bump');
+        setTimeout(() => el.classList.remove('bump'), 200);
+      }
+
+      // Background Particle Generator
+      function initParticles() {
+        const container = document.getElementById('particles');
+        for(let i=0; i<30; i++) {
+          const p = document.createElement('div');
+          p.className = 'particle';
+          p.style.left = Math.random() * 100 + 'vw';
+          p.style.width = Math.random() * 4 + 2 + 'px';
+          p.style.height = p.style.width;
+          p.style.animationDuration = (Math.random() * 10 + 10) + 's';
+          p.style.animationDelay = (Math.random() * 10) + 's';
+          container.appendChild(p);
+        }
+      }
+      initParticles();
+
+
+      // --- 3. EVENT HANDLERS ---
+
+      // Toggle Landing Password Visibility
+      document.getElementById('btn-toggle-vis').addEventListener('click', (e) => {
+        const input = document.getElementById('land-passphrase');
+        if (input.type === 'password') {
+          input.type = 'text';
+          e.target.textContent = '🙈';
+        } else {
+          input.type = 'password';
+          e.target.textContent = '👁️';
+        }
+      });
+
+      // Navigation Defaults
+      document.getElementById('btn-goto-create').addEventListener('click', () => {
+        showView('view-create');
+        document.getElementById('create-passphrase').value = generatePassphrase();
+      });
+
+      document.getElementById('btn-cancel-create').addEventListener('click', () => showView('view-landing'));
+
+      // Generate Button
+      document.getElementById('btn-generate').addEventListener('click', () => {
+        document.getElementById('create-passphrase').value = generatePassphrase();
+      });
+
+      // Share Copy
+      document.getElementById('display-passphrase').addEventListener('click', async (e) => {
+        try {
+          await navigator.clipboard.writeText(e.target.textContent);
+          const orig = e.target.textContent;
+          e.target.textContent = "Copied!";
+          setTimeout(() => e.target.textContent = orig, 1500);
+        } catch (err) {}
+      });
+
+      // Leave Room
+      document.getElementById('btn-leave').addEventListener('click', async () => {
+        if(currentChannel) {
+          await supabase.removeChannel(currentChannel);
+          currentChannel = null;
+        }
+        currentPrayerId = null;
+        currentPassphraseRaw = "";
+        document.getElementById('land-passphrase').value = '';
+        showView('view-landing');
+      });
+
+      // --- 4. CORE LOGIC ---
+
+      // Set up real-time listener for current room
+      function subscribeToUpdates(id) {
+        if(currentChannel) supabase.removeChannel(currentChannel);
+        
+        currentChannel = supabase.channel(`prayer_room_${id}`)
+          .on('postgres_changes', { 
+              event: 'UPDATE', 
+              schema: 'public', 
+              table: 'prayers', 
+              filter: `id=eq.${id}` 
+            }, 
+            (payload) => {
+              animateCount(payload.new.total_count);
+            }
+          )
+          .subscribe();
+      }
+
+      // Access Existing Room
+      async function accessRoom(passphrase) {
+        if(!passphrase) return showMsg('land-msg', 'Please enter a passphrase.', true);
+        
+        setLoading('btn-access', true);
+        try {
+          const hash = await hashPassphrase(passphrase);
+          
+          // Query DB
+          const { data, error } = await supabase
+            .from('prayers')
+            .select('id, name, total_count')
+            .eq('passphrase_hash', hash)
+            .single();
+
+          if (error || !data) {
+            throw new Error("Room not found. Check passphrase.");
           }
-        )
-        .subscribe();
-    }
 
-    // Access Existing Room
-    async function accessRoom(passphrase) {
-      if(!passphrase) return showMsg('land-msg', 'Please enter a passphrase.', true);
-      
-      setLoading('btn-access', true);
-      try {
-        const hash = await hashPassphrase(passphrase);
-        
-        // Query DB
-        const { data, error } = await supabase
-          .from('prayers')
-          .select('id, name, total_count')
-          .eq('passphrase_hash', hash)
-          .single();
+          // Setup Room UI
+          currentPrayerId = data.id;
+          currentPassphraseRaw = passphrase;
+          document.getElementById('room-name').textContent = data.name;
+          document.getElementById('room-count').textContent = data.total_count.toLocaleString();
+          document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
+          document.getElementById('manual-amount').value = '';
+          
+          subscribeToUpdates(currentPrayerId);
+          showView('view-prayer');
 
-        if (error || !data) {
-          throw new Error("Room not found. Check passphrase.");
+        } catch (err) {
+          showMsg('land-msg', err.message || "Error accessing room.", true);
+        } finally {
+          setLoading('btn-access', false);
         }
-
-        // Setup Room UI
-        currentPrayerId = data.id;
-        currentPassphraseRaw = passphrase;
-        document.getElementById('room-name').textContent = data.name;
-        document.getElementById('room-count').textContent = data.total_count.toLocaleString();
-        document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
-        document.getElementById('manual-amount').value = '';
-        
-        subscribeToUpdates(currentPrayerId);
-        showView('view-prayer');
-
-      } catch (err) {
-        showMsg('land-msg', err.message || "Error accessing room.", true);
-      } finally {
-        setLoading('btn-access', false);
       }
-    }
 
-    // Create New Room
-    async function createRoom(name, passphrase) {
-      if(!name || !passphrase) return showMsg('create-msg', 'Both fields are required.', true);
-      
-      setLoading('btn-create', true);
-      try {
-        const hash = await hashPassphrase(passphrase);
+      // Create New Room
+      async function createRoom(name, passphrase) {
+        if(!name || !passphrase) return showMsg('create-msg', 'Both fields are required.', true);
         
-        const { data, error } = await supabase
-          .from('prayers')
-          .insert([{ 
-            name: name.trim(), 
-            passphrase_hash: hash,
-            total_count: 0 // Starts at 0
-          }])
-          .select()
-          .single();
+        setLoading('btn-create', true);
+        try {
+          const hash = await hashPassphrase(passphrase);
+          
+          const { data, error } = await supabase
+            .from('prayers')
+            .insert([{ 
+              name: name.trim(), 
+              passphrase_hash: hash,
+              total_count: 0 // Starts at 0
+            }])
+            .select()
+            .single();
 
-        if (error) {
-          if(error.code === '23505') throw new Error("Passphrase already in use. Try another.");
-          throw error;
+          if (error) {
+            if(error.code === '23505') throw new Error("Passphrase already in use. Try another.");
+            throw error;
+          }
+
+          // Successfully created — enter room
+          currentPrayerId = data.id;
+          currentPassphraseRaw = passphrase;
+          document.getElementById('room-name').textContent = data.name;
+          document.getElementById('room-count').textContent = '0';
+          document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
+          
+          subscribeToUpdates(currentPrayerId);
+          showView('view-prayer');
+          
+          // Clean up inputs
+          document.getElementById('create-name').value = '';
+          document.getElementById('create-passphrase').value = '';
+
+        } catch(err) {
+          showMsg('create-msg', err.message || "Error creating room.", true);
+        } finally {
+          setLoading('btn-create', false);
         }
-
-        // Successfully created — enter room
-        currentPrayerId = data.id;
-        currentPassphraseRaw = passphrase;
-        document.getElementById('room-name').textContent = data.name;
-        document.getElementById('room-count').textContent = '0';
-        document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
-        
-        subscribeToUpdates(currentPrayerId);
-        showView('view-prayer');
-        
-        // Clean up inputs
-        document.getElementById('create-name').value = '';
-        document.getElementById('create-passphrase').value = '';
-
-      } catch(err) {
-        showMsg('create-msg', err.message || "Error creating room.", true);
-      } finally {
-        setLoading('btn-create', false);
       }
-    }
 
-    // Add Prayers
-    async function addPrayers(amount) {
-      if(!amount || amount <= 0 || !currentPrayerId) return;
-      
-      const btnAccess = document.getElementById('btn-submit-add');
-      const originalText = btnAccess.textContent;
-      btnAccess.textContent = '...';
-      btnAccess.disabled = true;
+      // Add Prayers
+      async function addPrayers(amount) {
+        if(!amount || amount <= 0 || !currentPrayerId) return;
+        
+        const btnAccess = document.getElementById('btn-submit-add');
+        const originalText = btnAccess.textContent;
+        btnAccess.textContent = '...';
+        btnAccess.disabled = true;
 
-      try {
-        // We use the RPC function to prevent race conditions from concurrent users
-        const { error } = await supabase.rpc('increment_prayer_count', {
-          prayer_id: currentPrayerId,
-          amount: amount
+        try {
+          // We use the RPC function to prevent race conditions from concurrent users
+          const { error } = await supabase.rpc('increment_prayer_count', {
+            prayer_id: currentPrayerId,
+            amount: amount
+          });
+
+          if (error) throw error;
+          
+          showMsg('add-msg', `Successfully added +${amount}!`, false);
+          document.getElementById('manual-amount').value = '';
+
+          // Note: We don't manually increment UI here. The real-time subscription 
+          // will pick up the DB change instantly and fire animateCount() for us.
+        } catch(err) {
+          showMsg('add-msg', "Failed to add prayers.", true);
+        } finally {
+          btnAccess.textContent = originalText;
+          btnAccess.disabled = false;
+        }
+      }
+
+
+      // --- 5. BINDINGS ---
+
+      // Landing submit
+      document.getElementById('btn-access').addEventListener('click', () => {
+        accessRoom(document.getElementById('land-passphrase').value);
+      });
+      document.getElementById('land-passphrase').addEventListener('keypress', (e) => {
+        if(e.key === 'Enter') accessRoom(e.target.value);
+      });
+
+      // Create submit
+      document.getElementById('btn-create').addEventListener('click', () => {
+        createRoom(
+          document.getElementById('create-name').value, 
+          document.getElementById('create-passphrase').value
+        );
+      });
+      // Allow enter on inputs
+      document.getElementById('create-passphrase').addEventListener('keypress', e => {
+        if(e.key==='Enter') document.getElementById('btn-create').click();
+      });
+
+      // Quick Add chips
+      document.querySelectorAll('.btn-chip').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const val = parseInt(e.target.getAttribute('data-val'));
+          addPrayers(val);
         });
+      });
 
-        if (error) throw error;
-        
-        showMsg('add-msg', `Successfully added +${amount}!`, false);
-        document.getElementById('manual-amount').value = '';
-
-        // Note: We don't manually increment UI here. The real-time subscription 
-        // will pick up the DB change instantly and fire animateCount() for us.
-      } catch(err) {
-        showMsg('add-msg', "Failed to add prayers.", true);
-      } finally {
-        btnAccess.textContent = originalText;
-        btnAccess.disabled = false;
-      }
-    }
-
-
-    // --- 5. BINDINGS ---
-
-    // Landing submit
-    document.getElementById('btn-access').addEventListener('click', () => {
-      accessRoom(document.getElementById('land-passphrase').value);
-    });
-    document.getElementById('land-passphrase').addEventListener('keypress', (e) => {
-      if(e.key === 'Enter') accessRoom(e.target.value);
-    });
-
-    // Create submit
-    document.getElementById('btn-create').addEventListener('click', () => {
-      createRoom(
-        document.getElementById('create-name').value, 
-        document.getElementById('create-passphrase').value
-      );
-    });
-    // Allow enter on inputs
-    document.getElementById('create-passphrase').addEventListener('keypress', e => {
-      if(e.key==='Enter') document.getElementById('btn-create').click();
-    });
-
-    // Quick Add chips
-    document.querySelectorAll('.btn-chip').forEach(btn => {
-      btn.addEventListener('click', (e) => {
-        const val = parseInt(e.target.getAttribute('data-val'));
+      // Manual Add submit
+      document.getElementById('btn-submit-add').addEventListener('click', () => {
+        const val = parseInt(document.getElementById('manual-amount').value);
         addPrayers(val);
       });
-    });
+      document.getElementById('manual-amount').addEventListener('keypress', e => {
+        if(e.key==='Enter') document.getElementById('btn-submit-add').click();
+      });
 
-    // Manual Add submit
-    document.getElementById('btn-submit-add').addEventListener('click', () => {
-      const val = parseInt(document.getElementById('manual-amount').value);
-      addPrayers(val);
-    });
-    document.getElementById('manual-amount').addEventListener('keypress', e => {
-      if(e.key==='Enter') document.getElementById('btn-submit-add').click();
-    });
-
-    // --- 6. PWA SERVICE WORKER ---
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
+      // --- 6. PWA SERVICE WORKER ---
+      if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(err => {
           console.log('SW Registration failed: ', err);
         });
-      });
-    }
-
+      }
+    }); // End window.onload
   </script>
 </body>
 </html>
