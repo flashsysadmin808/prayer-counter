@@ -1,0 +1,9 @@
+{
+  "name": "Prayer Counter",
+  "short_name": "Prayer Count",
+  "description": "A shared prayer counter for your community",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f0e17",
+  "theme_color": "#d4a017"
+}

@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Prayer Counter</title>
+  
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="./manifest.json" />
+  <meta name="theme-color" content="#d4a017" />
+  <link rel="apple-touch-icon" href="/favicon.png" />
+
+  <!-- Google Fonts: Cormorant Garamond for elegant serif headers, Inter for super legible UI -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  
+  <!-- Supabase CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+
+  <style>
+    :root {
+      --bg-primary: #0a0910;
+      --bg-card: rgba(255, 255, 255, 0.03);
+      --card-border: rgba(212, 160, 23, 0.15);
+      
+      --gold: #d4a017;
+      --gold-light: #f5c842;
+      --amber: #f59e0b;
+      
+      --text-primary: #f0ead6;
+      --text-secondary: #9d8f7a;
+      
+      --error: #ef4444;
+      --success: #10b981;
+      
+      --radius: 16px;
+      --transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow-x: hidden;
+      position: relative;
+    }
+
+    /* Ambient Background effect */
+    .ambient-light {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      width: 60vw;
+      height: 60vw;
+      background: radial-gradient(circle, rgba(212, 160, 23, 0.05) 0%, rgba(10, 9, 16, 0) 70%);
+      z-index: -2;
+      pointer-events: none;
+    }
+
+    /* Floating particles background container */
+    #particles {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      z-index: -1;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    .particle {
+      position: absolute;
+      background: var(--gold-light);
+      border-radius: 50%;
+      opacity: 0.2;
+      animation: float-up linear infinite;
+    }
+
+    @keyframes float-up {
+      0% { transform: translateY(100vh) scale(0.5); opacity: 0; }
+      20% { opacity: 0.5; }
+      80% { opacity: 0.2; }
+      100% { transform: translateY(-50px) scale(1); opacity: 0; }
+    }
+
+    /* Typography */
+    h1, h2, h3, .serif {
+      font-family: 'Cormorant Garamond', serif;
+      font-weight: 600;
+    }
+
+    h1 {
+      font-size: 3rem;
+      margin-bottom: 0.5rem;
+      background: linear-gradient(135deg, var(--gold-light), var(--gold));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-align: center;
+    }
+
+    p.subtitle {
+      color: var(--text-secondary);
+      text-align: center;
+      margin-bottom: 2rem;
+      font-size: 1.1rem;
+    }
+
+    /* Layout & Cards */
+    .container {
+      width: 100%;
+      max-width: 480px;
+      padding: 2rem;
+      position: relative;
+      z-index: 1;
+    }
+
+    .card {
+      background: var(--bg-card);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--card-border);
+      border-radius: var(--radius);
+      padding: 2rem;
+      box-shadow: 0 20px 40px rgba(0, 0, 0, 0.4);
+      transform: translateY(0);
+      transition: var(--transition);
+      display: none; /* hidden by default, toggled via JS */
+      flex-direction: column;
+      gap: 1.5rem;
+    }
+
+    .card.active {
+      display: flex;
+      animation: fade-up 0.5s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes fade-up {
+      from { opacity: 0; transform: translateY(20px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Forms & Inputs */
+    .input-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      position: relative;
+    }
+
+    label {
+      font-size: 0.85rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    input {
+      background: rgba(0, 0, 0, 0.3);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-primary);
+      padding: 1rem;
+      border-radius: 8px;
+      font-size: 1rem;
+      font-family: inherit;
+      transition: var(--transition);
+    }
+
+    input:focus {
+      outline: none;
+      border-color: var(--gold);
+      box-shadow: 0 0 0 2px rgba(212, 160, 23, 0.2);
+    }
+
+    .passphrase-wrapper {
+      display: flex;
+      gap: 0.5rem;
+      position: relative;
+    }
+
+    .passphrase-wrapper input {
+      flex: 1;
+    }
+
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-secondary);
+      border-radius: 8px;
+      width: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: var(--transition);
+      font-size: 1.2rem;
+    }
+
+    .icon-btn:hover {
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--gold-light);
+    }
+
+    /* Buttons */
+    button.primary {
+      background: linear-gradient(135deg, var(--gold), var(--amber));
+      color: #000;
+      border: none;
+      padding: 1rem;
+      border-radius: 8px;
+      font-size: 1.1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: var(--transition);
+      box-shadow: 0 4px 15px rgba(212, 160, 23, 0.3);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    button.primary:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(212, 160, 23, 0.4);
+    }
+    
+    button.primary:active {
+      transform: translateY(0);
+    }
+
+    button.secondary {
+      background: transparent;
+      color: var(--text-secondary);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      padding: 0.8rem;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: var(--transition);
+    }
+
+    button.secondary:hover {
+      background: rgba(255, 255, 255, 0.05);
+      color: var(--text-primary);
+    }
+
+    button:disabled {
+      opacity: 0.6;
+      cursor: not-allowed;
+      transform: none !important;
+    }
+
+    /* Feedback messages */
+    .msg {
+      font-size: 0.9rem;
+      text-align: center;
+      min-height: 1.2rem;
+      margin-top: -0.5rem;
+      margin-bottom: 0.5rem;
+    }
+    .msg.error { color: var(--error); }
+    .msg.success { color: var(--success); }
+
+    /* Prayer Room specific */
+    .room-header {
+      text-align: center;
+      position: relative;
+    }
+
+    .room-title {
+      font-size: 2rem;
+      margin-bottom: 0.5rem;
+      color: var(--text-primary);
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(16, 185, 129, 0.15);
+      color: var(--success);
+      padding: 0.3rem 0.8rem;
+      border-radius: 20px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+      margin-bottom: 1.5rem;
+    }
+
+    .pulse {
+      width: 8px;
+      height: 8px;
+      background-color: var(--success);
+      border-radius: 50%;
+      animation: pulse-ring 2s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+
+    @keyframes pulse-ring {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
+      70% { box-shadow: 0 0 0 10px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    .count-display {
+      text-align: center;
+      margin: 1rem 0 2rem;
+    }
+
+    .count-number {
+      font-family: 'Cormorant Garamond', serif;
+      font-size: 5rem;
+      font-weight: 600;
+      line-height: 1;
+      color: var(--gold-light);
+      text-shadow: 0 0 30px rgba(212, 160, 23, 0.3);
+      transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    }
+
+    .count-number.bump {
+      transform: scale(1.15);
+      color: #fff;
+    }
+
+    /* Add panel */
+    .add-panel {
+      background: rgba(0, 0, 0, 0.2);
+      border-radius: 12px;
+      padding: 1.5rem;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+
+    .quick-adds {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+      justify-content: center;
+    }
+
+    .btn-chip {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(212, 160, 23, 0.3);
+      color: var(--gold-light);
+      padding: 0.5rem 1rem;
+      border-radius: 20px;
+      cursor: pointer;
+      font-weight: 500;
+      transition: var(--transition);
+      font-size: 0.9rem;
+    }
+
+    .btn-chip:hover, .btn-chip:focus {
+      background: rgba(212, 160, 23, 0.2);
+      transform: translateY(-1px);
+    }
+
+    .manual-add {
+      display: flex;
+      gap: 0.5rem;
+    }
+
+    .manual-add input {
+      flex: 1;
+      text-align: center;
+      font-size: 1.2rem;
+      padding: 0.8rem;
+    }
+
+    .share-section {
+      text-align: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.05);
+      padding-top: 1rem;
+      margin-top: 0.5rem;
+    }
+
+    .passphrase-display {
+      font-family: monospace;
+      background: rgba(0,0,0,0.5);
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      color: var(--text-secondary);
+      letter-spacing: 1px;
+      user-select: all;
+      cursor: pointer;
+    }
+
+    /* Spinner loader */
+    .spinner {
+      border: 2px solid rgba(0,0,0,0.1);
+      border-left-color: #000;
+      border-radius: 50%;
+      width: 20px;
+      height: 20px;
+      animation: spin 1s linear infinite;
+      display: none;
+    }
+    
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+
+  </style>
+</head>
+<body>
+
+  <!-- Background Effects -->
+  <div class="ambient-light"></div>
+  <div id="particles"></div>
+
+  <div class="container">
+    
+    <!-- 1. LANDING VIEW -->
+    <div id="view-landing" class="card active">
+      <div style="text-align: center;">
+        <h1>Prayer Counter</h1>
+        <p class="subtitle">A shared sanctuary for your community</p>
+      </div>
+
+      <div class="input-group">
+        <label for="land-passphrase">Enter Room Passphrase</label>
+        <div class="passphrase-wrapper">
+          <input type="password" id="land-passphrase" placeholder="e.g. gentle-dove-417" />
+          <button class="icon-btn" id="btn-toggle-vis" title="Toggle visibility">👁️</button>
+        </div>
+      </div>
+      
+      <div class="msg" id="land-msg"></div>
+
+      <button class="primary" id="btn-access">
+        <span class="btn-text">Access Prayer Page</span>
+        <div class="spinner"></div>
+      </button>
+
+      <div style="text-align: center; color: var(--text-secondary); font-size: 0.9rem; margin: 1rem 0;">— OR —</div>
+
+      <button class="secondary" id="btn-goto-create">Create New Prayer Page</button>
+    </div>
+
+    <!-- 2. CREATE VIEW -->
+    <div id="view-create" class="card">
+      <div style="text-align: center;">
+        <h2 class="serif" style="font-size: 2rem; color: var(--gold-light);">Create New Page</h2>
+        <p class="subtitle" style="margin-bottom: 1rem;">Set up a new shared counter</p>
+      </div>
+
+      <div class="input-group">
+        <label for="create-name">Prayer Intent / Title</label>
+        <input type="text" id="create-name" placeholder="e.g. Novena for Peace" />
+      </div>
+
+      <div class="input-group">
+        <label for="create-passphrase">Secret Passphrase</label>
+        <div class="passphrase-wrapper">
+          <input type="text" id="create-passphrase" placeholder="Type or generate one" />
+          <button class="icon-btn" id="btn-generate" title="Generate random">🎲</button>
+        </div>
+        <small style="color: var(--text-secondary); font-size: 0.75rem; margin-top: 4px;">Anyone with this phrase can add prayers.</small>
+      </div>
+
+      <div class="msg" id="create-msg"></div>
+
+      <button class="primary" id="btn-create">
+        <span class="btn-text">Create Page</span>
+        <div class="spinner"></div>
+      </button>
+      
+      <button class="secondary" id="btn-cancel-create">Back to Access</button>
+    </div>
+
+    <!-- 3. PRAYER ROOM VIEW -->
+    <div id="view-prayer" class="card">
+      
+      <div class="room-header">
+        <h2 class="room-title" id="room-name">Prayer Title</h2>
+        <div class="live-badge">
+          <div class="pulse"></div> Live
+        </div>
+      </div>
+
+      <div class="count-display">
+        <div class="count-number" id="room-count">0</div>
+        <div style="color: var(--text-secondary); text-transform: uppercase; font-size: 0.85rem; letter-spacing: 2px; margin-top: 0.5rem;">Total Accumulated</div>
+      </div>
+
+      <div class="add-panel">
+        <div style="text-align: center; margin-bottom: 0.8rem; font-size: 0.9rem; color: var(--text-primary);">Add to Count</div>
+        
+        <div class="quick-adds">
+          <button class="btn-chip" data-val="1">+1</button>
+          <button class="btn-chip" data-val="10">+10</button>
+          <button class="btn-chip" data-val="33">+33</button>
+          <button class="btn-chip" data-val="54">+54</button>
+          <button class="btn-chip" data-val="100">+100</button>
+        </div>
+
+        <div class="manual-add">
+          <input type="number" id="manual-amount" min="1" placeholder="Amount..." />
+          <button class="primary" id="btn-submit-add" style="padding: 0 1.5rem;">Add</button>
+        </div>
+        <div class="msg" id="add-msg" style="margin-top: 0.8rem; margin-bottom: 0;"></div>
+      </div>
+
+      <div class="share-section">
+        <div style="font-size: 0.85rem; color: var(--text-secondary); margin-bottom: 0.5rem;">Room Passphrase</div>
+        <div class="passphrase-display" id="display-passphrase" title="Click to copy">phrase-here</div>
+      </div>
+
+      <button class="secondary" id="btn-leave" style="margin-top: 1rem;">Leave Room</button>
+    </div>
+
+  </div>
+
+  <script>
+    // --- 1. CONFIGURATION ---
+    const SUPABASE_URL = 'https://scghihiiwwpmphlbnjrn.supabase.co';
+    const SUPABASE_ANON_KEY = 'sb_publishable_-_E9wUc5db1RJElQ4vRFQg_mYPdnsoH';
+    
+    // Initialize Supabase Client
+    const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    // Context for current room
+    let currentPrayerId = null;
+    let currentChannel = null;
+    let currentPassphraseRaw = ""; // Kept temporarily so users can see/copy it in the UI
+
+    // --- 2. UTILITY FUNCTIONS ---
+    
+    // Hash Passphrase using Web Crypto API (SHA-256)
+    async function hashPassphrase(passphrase) {
+      const data = new TextEncoder().encode(passphrase.trim().toLowerCase());
+      const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+      const hashArray = Array.from(new Uint8Array(hashBuffer));
+      return hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    // View Routing
+    function showView(viewId) {
+      document.querySelectorAll('.card').forEach(el => el.classList.remove('active'));
+      document.getElementById(viewId).classList.add('active');
+    }
+
+    // Messages
+    function showMsg(elementId, text, isError = false) {
+      const el = document.getElementById(elementId);
+      el.textContent = text;
+      el.className = 'msg ' + (isError ? 'error' : 'success');
+      if(text) {
+        setTimeout(() => { el.textContent = ''; }, 4000); // clear after 4s
+      }
+    }
+
+    // Load State
+    function setLoading(btnId, isLoading) {
+      const btn = document.getElementById(btnId);
+      const txt = btn.querySelector('.btn-text');
+      const spin = btn.querySelector('.spinner');
+      if(isLoading) {
+        btn.disabled = true;
+        if(txt) txt.style.display = 'none';
+        if(spin) spin.style.display = 'inline-block';
+      } else {
+        btn.disabled = false;
+        if(txt) txt.style.display = 'inline-block';
+        if(spin) spin.style.display = 'none';
+      }
+    }
+
+    // Random Passphrase Generator
+    function generatePassphrase() {
+      const adjs = ['holy','gentle','quiet','bright','sacred','peaceful','humble','radiant','divine'];
+      const nouns = ['dove','heart','spirit','light','path','grace','truth','word','flame'];
+      const adj = adjs[Math.floor(Math.random() * adjs.length)];
+      const noun = nouns[Math.floor(Math.random() * nouns.length)];
+      const num = Math.floor(Math.random() * 900) + 100;
+      return `${adj}-${noun}-${num}`;
+    }
+
+    // Visual animation for count change
+    function animateCount(newVal) {
+      const el = document.getElementById('room-count');
+      el.textContent = newVal.toLocaleString(); // add commas
+      el.classList.add('bump');
+      setTimeout(() => el.classList.remove('bump'), 200);
+    }
+
+    // Background Particle Generator
+    function initParticles() {
+      const container = document.getElementById('particles');
+      for(let i=0; i<30; i++) {
+        const p = document.createElement('div');
+        p.className = 'particle';
+        p.style.left = Math.random() * 100 + 'vw';
+        p.style.width = Math.random() * 4 + 2 + 'px';
+        p.style.height = p.style.width;
+        p.style.animationDuration = (Math.random() * 10 + 10) + 's';
+        p.style.animationDelay = (Math.random() * 10) + 's';
+        container.appendChild(p);
+      }
+    }
+    initParticles();
+
+
+    // --- 3. EVENT HANDLERS ---
+
+    // Toggle Landing Password Visibility
+    document.getElementById('btn-toggle-vis').addEventListener('click', (e) => {
+      const input = document.getElementById('land-passphrase');
+      if (input.type === 'password') {
+        input.type = 'text';
+        e.target.textContent = '🙈';
+      } else {
+        input.type = 'password';
+        e.target.textContent = '👁️';
+      }
+    });
+
+    // Navigation Defaults
+    document.getElementById('btn-goto-create').addEventListener('click', () => {
+      showView('view-create');
+      document.getElementById('create-passphrase').value = generatePassphrase();
+    });
+
+    document.getElementById('btn-cancel-create').addEventListener('click', () => showView('view-landing'));
+
+    // Generate Button
+    document.getElementById('btn-generate').addEventListener('click', () => {
+      document.getElementById('create-passphrase').value = generatePassphrase();
+    });
+
+    // Share Copy
+    document.getElementById('display-passphrase').addEventListener('click', async (e) => {
+      try {
+        await navigator.clipboard.writeText(e.target.textContent);
+        const orig = e.target.textContent;
+        e.target.textContent = "Copied!";
+        setTimeout(() => e.target.textContent = orig, 1500);
+      } catch (err) {}
+    });
+
+    // Leave Room
+    document.getElementById('btn-leave').addEventListener('click', async () => {
+      if(currentChannel) {
+        await supabase.removeChannel(currentChannel);
+        currentChannel = null;
+      }
+      currentPrayerId = null;
+      currentPassphraseRaw = "";
+      document.getElementById('land-passphrase').value = '';
+      showView('view-landing');
+    });
+
+    // --- 4. CORE LOGIC ---
+
+    // Set up real-time listener for current room
+    function subscribeToUpdates(id) {
+      if(currentChannel) supabase.removeChannel(currentChannel);
+      
+      currentChannel = supabase.channel(`prayer_room_${id}`)
+        .on('postgres_changes', { 
+            event: 'UPDATE', 
+            schema: 'public', 
+            table: 'prayers', 
+            filter: `id=eq.${id}` 
+          }, 
+          (payload) => {
+            animateCount(payload.new.total_count);
+          }
+        )
+        .subscribe();
+    }
+
+    // Access Existing Room
+    async function accessRoom(passphrase) {
+      if(!passphrase) return showMsg('land-msg', 'Please enter a passphrase.', true);
+      
+      setLoading('btn-access', true);
+      try {
+        const hash = await hashPassphrase(passphrase);
+        
+        // Query DB
+        const { data, error } = await supabase
+          .from('prayers')
+          .select('id, name, total_count')
+          .eq('passphrase_hash', hash)
+          .single();
+
+        if (error || !data) {
+          throw new Error("Room not found. Check passphrase.");
+        }
+
+        // Setup Room UI
+        currentPrayerId = data.id;
+        currentPassphraseRaw = passphrase;
+        document.getElementById('room-name').textContent = data.name;
+        document.getElementById('room-count').textContent = data.total_count.toLocaleString();
+        document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
+        document.getElementById('manual-amount').value = '';
+        
+        subscribeToUpdates(currentPrayerId);
+        showView('view-prayer');
+
+      } catch (err) {
+        showMsg('land-msg', err.message || "Error accessing room.", true);
+      } finally {
+        setLoading('btn-access', false);
+      }
+    }
+
+    // Create New Room
+    async function createRoom(name, passphrase) {
+      if(!name || !passphrase) return showMsg('create-msg', 'Both fields are required.', true);
+      
+      setLoading('btn-create', true);
+      try {
+        const hash = await hashPassphrase(passphrase);
+        
+        const { data, error } = await supabase
+          .from('prayers')
+          .insert([{ 
+            name: name.trim(), 
+            passphrase_hash: hash,
+            total_count: 0 // Starts at 0
+          }])
+          .select()
+          .single();
+
+        if (error) {
+          if(error.code === '23505') throw new Error("Passphrase already in use. Try another.");
+          throw error;
+        }
+
+        // Successfully created — enter room
+        currentPrayerId = data.id;
+        currentPassphraseRaw = passphrase;
+        document.getElementById('room-name').textContent = data.name;
+        document.getElementById('room-count').textContent = '0';
+        document.getElementById('display-passphrase').textContent = currentPassphraseRaw;
+        
+        subscribeToUpdates(currentPrayerId);
+        showView('view-prayer');
+        
+        // Clean up inputs
+        document.getElementById('create-name').value = '';
+        document.getElementById('create-passphrase').value = '';
+
+      } catch(err) {
+        showMsg('create-msg', err.message || "Error creating room.", true);
+      } finally {
+        setLoading('btn-create', false);
+      }
+    }
+
+    // Add Prayers
+    async function addPrayers(amount) {
+      if(!amount || amount <= 0 || !currentPrayerId) return;
+      
+      const btnAccess = document.getElementById('btn-submit-add');
+      const originalText = btnAccess.textContent;
+      btnAccess.textContent = '...';
+      btnAccess.disabled = true;
+
+      try {
+        // We use the RPC function to prevent race conditions from concurrent users
+        const { error } = await supabase.rpc('increment_prayer_count', {
+          prayer_id: currentPrayerId,
+          amount: amount
+        });
+
+        if (error) throw error;
+        
+        showMsg('add-msg', `Successfully added +${amount}!`, false);
+        document.getElementById('manual-amount').value = '';
+
+        // Note: We don't manually increment UI here. The real-time subscription 
+        // will pick up the DB change instantly and fire animateCount() for us.
+      } catch(err) {
+        showMsg('add-msg', "Failed to add prayers.", true);
+      } finally {
+        btnAccess.textContent = originalText;
+        btnAccess.disabled = false;
+      }
+    }
+
+
+    // --- 5. BINDINGS ---
+
+    // Landing submit
+    document.getElementById('btn-access').addEventListener('click', () => {
+      accessRoom(document.getElementById('land-passphrase').value);
+    });
+    document.getElementById('land-passphrase').addEventListener('keypress', (e) => {
+      if(e.key === 'Enter') accessRoom(e.target.value);
+    });
+
+    // Create submit
+    document.getElementById('btn-create').addEventListener('click', () => {
+      createRoom(
+        document.getElementById('create-name').value, 
+        document.getElementById('create-passphrase').value
+      );
+    });
+    // Allow enter on inputs
+    document.getElementById('create-passphrase').addEventListener('keypress', e => {
+      if(e.key==='Enter') document.getElementById('btn-create').click();
+    });
+
+    // Quick Add chips
+    document.querySelectorAll('.btn-chip').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        const val = parseInt(e.target.getAttribute('data-val'));
+        addPrayers(val);
+      });
+    });
+
+    // Manual Add submit
+    document.getElementById('btn-submit-add').addEventListener('click', () => {
+      const val = parseInt(document.getElementById('manual-amount').value);
+      addPrayers(val);
+    });
+    document.getElementById('manual-amount').addEventListener('keypress', e => {
+      if(e.key==='Enter') document.getElementById('btn-submit-add').click();
+    });
+
+    // --- 6. PWA SERVICE WORKER ---
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js').catch(err => {
+          console.log('SW Registration failed: ', err);
+        });
+      });
+    }
+
+  </script>
+</body>
+</html>
